@@ -1,0 +1,394 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Deep Dive: Co-op Edition</title>
+<meta name="description" content="A rare-answer dive game about co-op at Lakeshore Clinic. The truer and more specific your answer, the deeper you go.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Nunito:wght@500;700;800&display=swap" rel="stylesheet">
+<style>
+:root{
+  --ink:#04121f; --foam:#E8FBFF; --mint:#9FF0E1; --coral:#FF6B4A; --gold:#FFD166;
+  --t1:#7FD3E8; --t2:#5ED1A0; --t3:#4C8DFF; --t4:#B57BFF; --t5:#FF6B4A;
+  --ease:cubic-bezier(.2,.8,.2,1);
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%}
+[hidden]{display:none!important}
+body{font-family:Nunito,system-ui,sans-serif;color:var(--foam);min-height:100dvh;overflow-x:hidden;background:#0b5c7a;transition:background-color 1.6s var(--ease)}
+h1,h2,.f{font-family:Fredoka,Nunito,sans-serif}
+button{font:inherit;cursor:pointer;border:0;touch-action:manipulation}
+:focus-visible{outline:3px solid var(--gold);outline-offset:3px}
+
+/* ---------- ocean layers ---------- */
+#ocean{position:fixed;inset:0;overflow:hidden;pointer-events:none;z-index:0}
+.rays{position:absolute;inset:-20% -10% auto;height:80%;background:repeating-linear-gradient(100deg,rgba(255,255,255,.10) 0 40px,transparent 40px 140px);filter:blur(14px);animation:rays 9s ease-in-out infinite alternate;transition:opacity 1.6s}
+@keyframes rays{to{transform:translateX(60px) skewX(-4deg)}}
+.bubble{position:absolute;bottom:-30px;border-radius:50%;border:2px solid rgba(255,255,255,.55);background:radial-gradient(circle at 30% 30%,rgba(255,255,255,.6),rgba(255,255,255,.05) 60%);animation:rise linear infinite}
+@keyframes rise{0%{transform:translate(0,0)}50%{transform:translate(14px,-55vh)}100%{transform:translate(-6px,-115vh)}}
+.sprite{position:absolute;left:-160px;animation:swim linear infinite;opacity:.9}
+.sprite.rev{left:auto;right:-160px;animation-name:swimrev}
+.sprite.rev svg{transform:scaleX(-1)}
+@keyframes swim{to{transform:translateX(calc(100vw + 320px))}}
+@keyframes swimrev{to{transform:translateX(calc(-100vw - 320px))}}
+.sprite svg{display:block;animation:bob 2.2s ease-in-out infinite}
+@keyframes bob{50%{translate:0 -10px}}
+.jelly{position:absolute;animation:drift 14s ease-in-out infinite}
+.jelly svg{animation:pulse 2.4s ease-in-out infinite}
+@keyframes drift{50%{transform:translate(30px,-60px)}}
+@keyframes pulse{50%{transform:scale(1.06,.92)}}
+.glow{filter:drop-shadow(0 0 10px rgba(127,255,230,.8))}
+.kelp{position:absolute;bottom:-10px;transform-origin:bottom center;animation:sway 5s ease-in-out infinite;transition:opacity 1.6s}
+@keyframes sway{50%{transform:rotate(5deg)}}
+.zone{transition:opacity 1.6s}
+
+/* ---------- depth gauge + krill ---------- */
+#gauge{position:fixed;left:14px;top:14px;bottom:14px;width:52px;z-index:2;display:flex;flex-direction:column;align-items:center}
+#gauge .track{position:relative;flex:1;width:6px;border-radius:6px;background:rgba(255,255,255,.18)}
+#gauge .fill{position:absolute;left:0;top:0;width:100%;height:0;border-radius:6px;background:linear-gradient(var(--mint),var(--t4));transition:height 1.6s var(--ease)}
+#krill{position:absolute;left:50%;top:0;width:56px;translate:-50% -50%;transition:top 1.6s var(--ease)}
+#krill svg{display:block;animation:paddle .9s ease-in-out infinite}
+@keyframes paddle{50%{rotate:-6deg}}
+#gauge .lbl{font-family:Fredoka;font-weight:600;font-size:13px;background:rgba(0,0,0,.35);padding:3px 8px;border-radius:999px;margin-top:8px;white-space:nowrap}
+@media (max-width:640px){#gauge{display:none}}
+
+/* ---------- screens ---------- */
+main{position:relative;z-index:3;min-height:100dvh;display:flex;align-items:center;justify-content:center;padding:24px 16px 24px 84px}
+@media (max-width:640px){main{padding:20px 14px}}
+.screen{display:none;width:min(760px,100%);flex-direction:column;align-items:center;gap:18px;text-align:center}
+.screen.on{display:flex;animation:in .45s var(--ease)}
+@keyframes in{from{opacity:0;transform:translateY(16px)}}
+.glass{background:rgba(4,18,31,.55);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);border:1px solid rgba(255,255,255,.16);border-radius:20px;padding:24px;width:100%}
+.title{font-weight:700;font-size:clamp(42px,8vw,76px);line-height:1;letter-spacing:-.5px;text-shadow:0 4px 0 rgba(0,0,0,.25)}
+.title span{color:var(--gold)}
+.sub{font-size:clamp(16px,2.2vw,20px);line-height:1.5;color:var(--foam);max-width:560px}
+.btn{font-family:Fredoka;font-weight:600;font-size:22px;color:var(--ink);background:var(--gold);min-height:56px;padding:12px 30px;border-radius:999px;box-shadow:0 5px 0 #b8902d;transition:transform .12s,box-shadow .12s}
+.btn:active{transform:translateY(4px);box-shadow:0 1px 0 #b8902d}
+.btn.ghost{background:rgba(255,255,255,.12);color:var(--foam);box-shadow:none;border:2px solid rgba(255,255,255,.4);font-size:18px;min-height:48px}
+.tiers{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;width:100%}
+@media (max-width:640px){.tiers{grid-template-columns:repeat(2,1fr)}}
+.tier{border-radius:12px;padding:10px 6px;background:rgba(255,255,255,.08);border:2px solid var(--c)}
+.tier b{display:block;font-family:Fredoka;font-size:16px;color:var(--c)}
+.tier small{font-size:13px;opacity:.9}
+.how{text-align:left;font-size:16px;line-height:1.6;display:grid;gap:6px}
+.how li{list-style:none;padding-left:26px;position:relative}
+.how li::before{content:"";position:absolute;left:4px;top:8px;width:10px;height:10px;border-radius:50%;background:var(--mint)}
+
+/* prompt */
+.hud{display:flex;justify-content:space-between;width:100%;gap:10px;font-weight:800;font-size:15px}
+.pill{background:rgba(0,0,0,.35);padding:7px 14px;border-radius:999px}
+.topic{font-family:Fredoka;font-weight:600;color:var(--mint);font-size:16px;letter-spacing:.5px;text-transform:uppercase}
+.prompt{font-family:Fredoka;font-weight:700;font-size:clamp(26px,4.6vw,44px);line-height:1.15}
+.clock{width:100%;height:12px;border-radius:999px;background:rgba(0,0,0,.35);overflow:hidden}
+.clock i{display:block;height:100%;width:100%;background:linear-gradient(90deg,var(--mint),var(--gold));transform-origin:left;border-radius:999px}
+.clock i.low{background:var(--coral)}
+.peek{font-family:Fredoka;font-weight:700;font-size:64px;color:var(--gold)}
+form.ans{display:flex;gap:10px;width:100%}
+form.ans input{flex:1;min-width:0;font:inherit;font-weight:800;font-size:22px;padding:14px 18px;border-radius:999px;border:3px solid rgba(255,255,255,.35);background:rgba(255,255,255,.95);color:var(--ink)}
+form.ans input:focus{outline:none;border-color:var(--gold)}
+.msg{min-height:26px;font-weight:800;font-size:17px;color:var(--gold)}
+.tries{display:flex;flex-wrap:wrap;gap:6px;justify-content:center}
+.tries span{font-size:14px;background:rgba(255,255,255,.12);padding:4px 10px;border-radius:999px;text-decoration:line-through;opacity:.8}
+
+/* result */
+.badge{font-family:Fredoka;font-weight:700;font-size:clamp(34px,6vw,54px);color:var(--c);text-shadow:0 0 24px color-mix(in srgb,var(--c) 60%,transparent)}
+.your{font-size:20px;font-weight:800}
+.depthgain{font-family:Fredoka;font-weight:700;font-size:26px;background:rgba(0,0,0,.35);padding:6px 18px;border-radius:999px}
+.ladder{display:grid;gap:6px;width:100%;text-align:left}
+.rung{display:flex;gap:10px;align-items:center;border-radius:12px;padding:9px 14px;background:rgba(255,255,255,.07);border-left:6px solid var(--c);font-size:16px}
+.rung b{font-family:Fredoka;min-width:110px;color:var(--c)}
+.rung.hit{background:rgba(255,255,255,.2);outline:2px solid var(--c)}
+.rung em{font-style:normal;opacity:.9}
+.why{font-size:16px;line-height:1.5;opacity:.95}
+
+/* end */
+.bigdepth{font-family:Fredoka;font-weight:700;font-size:clamp(64px,13vw,120px);line-height:1;color:var(--gold)}
+.log{display:grid;gap:6px;width:100%;text-align:left}
+.log div{display:flex;justify-content:space-between;gap:10px;padding:9px 14px;border-radius:12px;background:rgba(255,255,255,.07);font-size:15px}
+.log b{color:var(--c);font-family:Fredoka;white-space:nowrap}
+.row{display:flex;gap:10px;flex-wrap:wrap;justify-content:center}
+footer{position:fixed;bottom:6px;right:12px;z-index:3;font-size:12px;opacity:.7}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition-duration:.01ms!important}}
+</style>
+</head>
+<body>
+
+<!-- ======== OCEAN ======== -->
+<div id="ocean" aria-hidden="true">
+  <div class="rays" id="rays"></div>
+  <div id="bubbles"></div>
+  <div class="zone" id="z-sun"></div>
+  <div class="zone" id="z-twi" style="opacity:0"></div>
+  <div class="zone" id="z-abyss" style="opacity:0"></div>
+  <div id="kelps"></div>
+</div>
+
+<!-- ======== GAUGE ======== -->
+<div id="gauge" aria-hidden="true">
+  <div class="lbl">0 m</div>
+  <div class="track"><div class="fill" id="fill"></div><div id="krill"></div></div>
+  <div class="lbl" id="gaugeNow">0 m</div>
+</div>
+
+<main>
+<!-- START -->
+<section class="screen on" id="s-start" aria-labelledby="ttl">
+  <h1 class="title f" id="ttl">Deep <span>Dive</span></h1>
+  <p class="sub">Co-op Edition. 7 prompts about co-op at Lakeshore Clinic. Type any true answer. The more specific and real it is, the deeper your krill dives.</p>
+  <div class="glass">
+    <div class="tiers" id="tierlist"></div>
+  </div>
+  <ul class="glass how">
+    <li>You get 3 seconds to read the prompt, then 25 seconds to type.</li>
+    <li>If your answer isn't on the sheet, try another before time runs out.</li>
+    <li>Every point takes you 10 metres deeper. Max depth is 7,000 m.</li>
+  </ul>
+  <button class="btn f" id="go">Start the dive</button>
+</section>
+
+<!-- PROMPT -->
+<section class="screen" id="s-q" aria-labelledby="ptext">
+  <div class="hud"><span class="pill" id="pnum">Prompt 1 of 7</span><span class="pill" id="pdepth">0 m</span></div>
+  <div class="glass" style="display:grid;gap:14px">
+    <div class="topic" id="ptopic"></div>
+    <h2 class="prompt" id="ptext"></h2>
+    <div class="peek" id="peek" aria-hidden="true">3</div>
+    <div class="clock" id="clock" hidden><i id="clockbar"></i></div>
+    <form class="ans" id="form" hidden autocomplete="off">
+      <label class="sr" for="inp">Your answer</label>
+      <input id="inp" maxlength="60" placeholder="Type your answer">
+      <button class="btn f" type="submit">Dive</button>
+    </form>
+    <div class="msg" id="msg" aria-live="assertive"></div>
+    <div class="tries" id="tries"></div>
+  </div>
+</section>
+
+<!-- RESULT -->
+<section class="screen" id="s-r" aria-live="polite">
+  <div class="badge" id="badge"></div>
+  <div class="your" id="your"></div>
+  <div class="depthgain" id="gain"></div>
+  <div class="glass" style="display:grid;gap:12px">
+    <div class="ladder" id="ladder"></div>
+    <p class="why" id="why"></p>
+  </div>
+  <button class="btn f" id="descend">Descend</button>
+</section>
+
+<!-- END -->
+<section class="screen" id="s-end" aria-labelledby="endh">
+  <h2 class="f" id="endh" style="font-size:clamp(24px,4vw,34px)">Your krill reached</h2>
+  <div class="bigdepth" id="bigdepth">0 m</div>
+  <p class="sub" id="zone"></p>
+  <div class="glass"><div class="log" id="log"></div></div>
+  <div class="row">
+    <button class="btn f" id="again">Dive again</button>
+    <button class="btn ghost f" id="share">Copy my result</button>
+  </div>
+  <div class="msg" id="sharemsg" aria-live="polite"></div>
+</section>
+</main>
+<footer>Made by Shaye Sayan · Co-op at Lakeshore Clinic</footer>
+
+<script>
+/* ---------- tiers ---------- */
+const TIERS=[
+ {n:"Plankton", p:10, c:"var(--t1)", d:"the first thing everyone says"},
+ {n:"Schooler", p:30, c:"var(--t2)", d:"solid and common"},
+ {n:"Rare",     p:60, c:"var(--t3)", d:"you were paying attention"},
+ {n:"Deep Cut", p:85, c:"var(--t4)", d:"inside knowledge"},
+ {n:"Abyss",    p:100,c:"var(--t5)", d:"only someone who was there"}
+];
+/* ---------- prompts: tier index -> accepted aliases ---------- */
+const P=[
+ {topic:"Why do co-op",q:"Name a reason to do co-op.",
+  why:"Co-op lets you try a career with real professionals, for high school credits, before you pay tuition for it.",
+  t:[["experience","work experience","credit","credits","job","money","fun","get out of class"],
+     ["resume","career","explore careers","try a career","skills","learn skills","real world"],
+     ["references","reference","network","networking","connections","mentor","contacts","job offer"],
+     ["real professionals","professionals","find out what you dont like","what you dont want","figure out your career","decide your career","know what you want","university program","choose a program"],
+     ["tuition","before you pay","test drive","testdrive","test-drive","save money on university","before university","pay tuition"]]},
+ {topic:"Why co-op is unique",q:"Name something co-op has that a regular class doesn't.",
+  why:"In class, feedback comes days later. At the clinic it comes the same shift, and a deadline is a patient waiting for a clean room.",
+  t:[["hands on","hands-on","real world","no homework","no tests","workplace","work"],
+     ["real job","real work","boss","supervisor","responsibility","independence","coworkers","adults"],
+     ["feedback","instant feedback","fast feedback","learning by doing","real tasks","schedule"],
+     ["real consequences","people depend on you","people count on you","professional expectations","privacy rules","real patients","patients","clients"],
+     ["same shift","same-shift","same day feedback","patient waiting","deadline","real deadlines","clean room"]]},
+ {topic:"Résumé building",q:"Name a résumé skill you can build at a co-op placement.",
+  why:"Shaye's list: time management, initiative, accountability, client service, infection control and privacy, and clinic operations.",
+  t:[["teamwork","communication","hard working","hardworking","leadership","organization","organized"],
+     ["time management","responsibility","reliability","reliable","punctuality","punctual","professionalism","multitasking"],
+     ["initiative","accountability","client service","customer service","problem solving","adaptability","patience","empathy","listening"],
+     ["infection control","privacy","confidentiality","filing","record keeping","sanitation","cleaning protocol","laundry"],
+     ["clinic operations","x-ray","xray","reading x-rays","equipment setup","treatment room setup","running a shift"]]},
+ {topic:"Curriculum connection",q:"Name a kinesiology idea you'd see at a clinic.",
+  why:"From PSK4U: spine regions on real X-rays, muscle pairs, tight hip flexors, planes and axes of movement, and HeartMath breathing.",
+  t:[["anatomy","muscles","muscle","bones","bone","body","skeleton","exercise"],
+     ["spine","joints","joint","posture","ligaments","tendons","stretching","injury"],
+     ["cervical","thoracic","lumbar","vertebrae","vertebra","hip flexors","hip flexor","x-ray","xray","range of motion"],
+     ["planes","axes","sagittal","frontal","transverse","muscle pairs","agonist","antagonist","plantar flexion","dorsiflexion"],
+     ["heartmath","heart math","heart rate variability","hrv","diaphragm","diaphragmatic breathing","breathing","heart rate"]]},
+ {topic:"Co-op training",q:"Name training you need before or during a co-op placement.",
+  why:"Health and safety comes first: WHMIS for chemicals like bleach, safe lifting, and privacy rules for patient files.",
+  t:[["safety","training","first aid","orientation","rules"],
+     ["cpr","whmis","health and safety","workplace safety","fire safety","emergency procedures"],
+     ["passport to safety","privacy","confidentiality","accessibility","aoda","hand washing","handwashing"],
+     ["infection control","ppe","gloves","bleach","chemical handling","safe lifting","lifting","neutral spine","cleaning procedures"],
+     ["phipa","personal health information","sds","safety data sheet","msds","patient privacy","health records privacy"]]},
+ {topic:"The placement",q:"Name a treatment offered at Lakeshore Clinic.",
+  why:"Lakeshore offers chiropractic care, acupuncture, shockwave and laser therapy, with a sport psychologist on the team.",
+  t:[["massage","chiropractic","chiropractor","adjustment","adjustments","therapy"],
+     ["physio","physiotherapy","acupuncture","stretching","rehab"],
+     ["laser","laser therapy","x-ray","xray","needles"],
+     ["shockwave","shock wave","cupping","acupuncture cups","red light"],
+     ["sport psychology","sports psychology","sport psychologist","goal setting","habit control"]]},
+ {topic:"A day on the job",q:"Name a task Shaye did at the clinic.",
+  why:"The real list: laundry, filing, room setup, bleaching acupuncture cups, moving old files to storage, and helping regulars to their cars.",
+  t:[["cleaning","clean","laundry","washing","helping"],
+     ["filing","folding","folding towels","towels","organizing","restocking"],
+     ["greeting patients","greeting","setting up rooms","room setup","setting up","x-ray room","xray room","equipment"],
+     ["bleaching","bleach","acupuncture cups","washing cups","storage","moving files","old files","cabinets"],
+     ["walking patients to their car","helping patients to their car","car","showed how an x-ray is taken","nieces","stayed late"]]}
+];
+const MAXD=P.length*100*10;
+
+/* ---------- matching ---------- */
+const norm=s=>s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/[^a-z0-9 ]/g," ").replace(/\s+/g," ").trim();
+function lev(a,b){if(Math.abs(a.length-b.length)>2)return 9;const d=[...Array(b.length+1).keys()];for(let i=1;i<=a.length;i++){let p=d[0];d[0]=i;for(let j=1;j<=b.length;j++){const t=d[j];d[j]=Math.min(d[j]+1,d[j-1]+1,p+(a[i-1]===b[j-1]?0:1));p=t}}return d[b.length]}
+function match(input,prompt){
+  const x=norm(input); if(x.length<2) return -1;
+  const xw=x.split(" ");
+  for(let k=prompt.t.length-1;k>=0;k--){
+    for(const raw of prompt.t[k]){
+      const a=norm(raw);
+      if((" "+x+" ").includes(" "+a+" ")) return k;
+      if(a.length>=5 && x.length>=5 && lev(x,a)<=(a.length>8?2:1)) return k;
+      if(!a.includes(" ") && a.length>=6 && xw.some(w=>w.length>=5 && lev(w,a)<=1)) return k;
+    }
+  }
+  return -1;
+}
+
+/* ---------- state ---------- */
+const $=id=>document.getElementById(id);
+const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+let idx=0,depth=0,res=[],tick=null,tEnd=0,open=false,tries=[];
+
+function show(id){document.querySelectorAll('.screen').forEach(s=>s.classList.remove('on'));$(id).classList.add('on')}
+$('tierlist').innerHTML=TIERS.map(t=>`<div class="tier" style="--c:${t.c}"><b>${t.n}</b><small>${t.p} pts · ${t.p*10} m</small></div>`).join("");
+$('go').onclick=()=>{idx=0;depth=0;res=[];setDepth(0);ask()};
+$('again').onclick=()=>{depth=0;setDepth(0);show('s-start');$('go').focus()};
+$('descend').onclick=()=>{idx++; idx<P.length?ask():end()};
+
+function ask(){
+  const p=P[idx]; tries=[]; open=false;
+  $('pnum').textContent=`Prompt ${idx+1} of ${P.length}`;
+  $('pdepth').textContent=fmt(depth);
+  $('ptopic').textContent=p.topic; $('ptext').textContent=p.q;
+  $('msg').textContent=""; $('tries').innerHTML=""; $('inp').value="";
+  $('form').hidden=true; $('clock').hidden=true; $('peek').hidden=false;
+  show('s-q');
+  let n=3; $('peek').textContent=n;
+  const iv=setInterval(()=>{n--; if(n>0){$('peek').textContent=n} else {clearInterval(iv); begin()}},reduce?600:1000);
+}
+function begin(){
+  $('peek').hidden=true; $('form').hidden=false; $('clock').hidden=false;
+  open=true; $('inp').focus(); tEnd=performance.now()+25000;
+  clearInterval(tick); tick=setInterval(()=>{
+    const left=Math.max(0,tEnd-performance.now());
+    $('clockbar').style.transform=`scaleX(${left/25000})`;
+    $('clockbar').classList.toggle('low',left<6000);
+    if(left<=0) finish(-1,"");
+  },50);
+}
+$('form').addEventListener('submit',e=>{
+  e.preventDefault(); if(!open) return;
+  const v=$('inp').value.trim(); if(!v) return;
+  const k=match(v,P[idx]);
+  if(k<0){
+    tries.push(v); $('tries').innerHTML=tries.map(t=>`<span>${esc(t)}</span>`).join("");
+    $('msg').textContent="Not on the sheet. Try another!"; $('inp').value=""; $('inp').focus();
+    return;
+  }
+  finish(k,v);
+});
+function finish(k,v){
+  if(!open) return; open=false; clearInterval(tick);
+  const p=P[idx], pts=k<0?0:TIERS[k].p;
+  res.push({k,v,pts}); depth+=pts*10; setDepth(depth);
+  const T=k<0?null:TIERS[k];
+  $('badge').style.setProperty('--c',T?T.c:'var(--foam)');
+  $('badge').textContent=T?T.n:"Time's up";
+  $('your').textContent=T?`"${v}"`:"No answer this round";
+  $('gain').textContent=`+${pts} pts · +${pts*10} m`;
+  $('ladder').innerHTML=TIERS.map((t,j)=>`<div class="rung${j===k?' hit':''}" style="--c:${t.c}"><b>${t.n}</b><em>${[...new Map(p.t[j].map(a=>[norm(a).replace(/ /g,""),a])).values()].slice(0,2).map(cap).join(", ")}</em></div>`).reverse().join("");
+  $('why').textContent=p.why;
+  $('descend').textContent=idx===P.length-1?"Surface results":"Descend";
+  show('s-r'); $('descend').focus();
+}
+function end(){
+  $('bigdepth').textContent=fmt(depth);
+  $('zone').textContent=zoneName(depth);
+  $('log').innerHTML=res.map((r,i)=>{const t=r.k<0?null:TIERS[r.k];return `<div style="--c:${t?t.c:'var(--foam)'}"><span>${i+1}. ${esc(P[i].topic)}${r.v?` · "${esc(r.v)}"`:""}</span><b>${t?t.n:"—"} +${r.pts*10} m</b></div>`}).join("");
+  $('sharemsg').textContent="";
+  show('s-end'); $('again').focus();
+}
+$('share').onclick=async()=>{
+  const sq={0:"🔵",1:"🟢",2:"🔷",3:"🟣",4:"🔴"};
+  const txt=`Deep Dive: Co-op Edition\n${res.map(r=>r.k<0?"⚫":sq[r.k]).join("")}\n${fmt(depth)} deep`;
+  try{await navigator.clipboard.writeText(txt);$('sharemsg').textContent="Copied!"}catch{$('sharemsg').textContent=txt}
+};
+
+/* ---------- depth visuals ---------- */
+const fmt=m=>m.toLocaleString()+" m";
+const cap=s=>s.charAt(0).toUpperCase()+s.slice(1);
+const esc=s=>s.replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+function zoneName(m){return m>=6000?"The Abyss. You basically work there.":m>=4500?"Midnight zone. You really get co-op.":m>=3000?"Twilight zone. Solid dive.":m>=1500?"Getting deeper. Ask Shaye for the rare answers.":"Still in the sunlight zone. Dive again!"}
+function lerp(a,b,t){return a.map((v,i)=>Math.round(v+(b[i]-v)*t))}
+function setDepth(m){
+  const f=Math.min(1,m/MAXD);
+  const stops=[[11,92,122],[8,52,94],[6,24,52],[2,8,20]];
+  const s=f*(stops.length-1), i=Math.min(stops.length-2,Math.floor(s));
+  const c=lerp(stops[i],stops[i+1],s-i);
+  document.body.style.backgroundColor=`rgb(${c})`;
+  $('fill').style.height=(f*100)+"%"; $('krill').style.top=(f*100)+"%";
+  $('gaugeNow').textContent=fmt(m);
+  $('rays').style.opacity=Math.max(0,1-f*2.2);
+  $('kelps').style.opacity=Math.max(0,1-f*3);
+  $('z-sun').style.opacity=Math.max(0,1-f*2);
+  $('z-twi').style.opacity=f<.2?0:f<.7?1:Math.max(0,(1-f)*3);
+  $('z-abyss').style.opacity=Math.max(0,(f-.55)*2.2);
+}
+
+/* ---------- sprites ---------- */
+const KRILL=(w=56,hue="#FF8A65")=>`<svg width="${w}" viewBox="0 0 80 48"><g fill="none" stroke="${hue}" stroke-width="2.4" stroke-linecap="round"><path d="M22 34l-4 11M30 36l-2 11M38 36l0 11M46 35l2 11"/><path d="M62 14c8-6 14-10 16-12M62 16c8-2 14-2 17 0"/></g><path d="M6 24c4-10 18-16 34-15 12 1 22 4 26 11 2 4-1 8-6 9-14 4-34 6-46 2-5-2-9-4-8-7z" fill="${hue}"/><path d="M16 21c8-3 18-4 28-3M18 27c8 1 18 1 28-1" stroke="#fff" stroke-opacity=".45" stroke-width="2" fill="none"/><path d="M6 24l-5-6v12z" fill="${hue}"/><circle cx="58" cy="18" r="4.5" fill="#04121f"/><circle cx="59.5" cy="16.5" r="1.4" fill="#fff"/></svg>`;
+$('krill').innerHTML=KRILL(56);
+const FISH=(c,w)=>`<svg width="${w}" viewBox="0 0 60 30"><path d="M4 15c8-11 26-13 40 0-14 13-32 11-40 0z" fill="${c}"/><path d="M44 15l14-10v20z" fill="${c}"/><circle cx="14" cy="12" r="2.4" fill="#04121f"/></svg>`;
+const JELLY=(c,w)=>`<svg width="${w}" viewBox="0 0 50 70"><path d="M5 28C5 12 14 4 25 4s20 8 20 24c-6 4-34 4-40 0z" fill="${c}" fill-opacity=".75"/><g stroke="${c}" stroke-width="2.4" fill="none" stroke-linecap="round" opacity=".8"><path d="M12 32c-2 10 4 18 0 30"/><path d="M20 33c2 10-3 18 1 32"/><path d="M30 33c-2 10 3 18-1 32"/><path d="M38 32c2 10-4 18 0 30"/></g></svg>`;
+const ANGLER=w=>`<svg width="${w}" viewBox="0 0 90 60"><path d="M30 6c4-6 14-6 18 2" stroke="#3a4a5c" stroke-width="2" fill="none"/><circle cx="48" cy="8" r="4" fill="#9FF0E1" class="glow"/><path d="M8 34c6-18 30-24 52-12l18-10-6 20 6 20-18-10C38 56 12 52 8 34z" fill="#1f2f40"/><path d="M10 38l10-4 4 6 5-6 5 6 4-5" stroke="#E8FBFF" stroke-width="2" fill="none"/><circle cx="24" cy="26" r="3.5" fill="#FFD166"/></svg>`;
+
+function add(parent,html,style,cls){const d=document.createElement('div');d.className=cls;d.style.cssText=style;d.innerHTML=html;$(parent).appendChild(d);return d}
+const R=(a,b)=>a+Math.random()*(b-a);
+// bubbles
+for(let i=0;i<22;i++){const s=R(6,22);add('bubbles','',`left:${R(0,100)}vw;width:${s}px;height:${s}px;animation-duration:${R(8,18)}s;animation-delay:${-R(0,18)}s`,'bubble')}
+// sunlight zone: fish + krill swarm
+const sunCols=["#FFD166","#FF8A65","#7FD3E8","#5ED1A0"];
+for(let i=0;i<6;i++){add('z-sun',FISH(sunCols[i%4],R(40,70)),`top:${R(8,80)}vh;animation-duration:${R(16,30)}s;animation-delay:${-R(0,30)}s`,'sprite'+(i%2?' rev':''))}
+for(let i=0;i<5;i++){add('z-sun',KRILL(R(22,34),"#FFB199"),`top:${R(20,90)}vh;animation-duration:${R(22,36)}s;animation-delay:${-R(0,36)}s`,'sprite'+(i%2?'':' rev'))}
+// twilight: jellies
+for(let i=0;i<5;i++){add('z-twi',JELLY(i%2?"#B57BFF":"#7FD3E8",R(40,80)),`left:${R(15,90)}vw;top:${R(10,75)}vh;animation-delay:${-R(0,14)}s`,'jelly')}
+// abyss: anglerfish + glowing dots
+for(let i=0;i<3;i++){add('z-abyss',ANGLER(R(80,120)),`top:${R(15,80)}vh;animation-duration:${R(26,40)}s;animation-delay:${-R(0,40)}s`,'sprite'+(i%2?' rev':''))}
+for(let i=0;i<26;i++){add('z-abyss','',`position:absolute;left:${R(0,100)}vw;top:${R(0,100)}vh;width:4px;height:4px;border-radius:50%;background:#9FF0E1;box-shadow:0 0 8px #9FF0E1;opacity:${R(.3,.9)}`,'')}
+// kelp
+const kc=["#1f8a5b","#2aa36c","#157049"];
+for(let i=0;i<9;i++){const h=R(140,300);add('kelps',`<svg width="40" height="${h}" viewBox="0 0 40 ${h}"><path d="M20 ${h} C ${R(0,40)} ${h*.7}, ${R(0,40)} ${h*.4}, 20 0" stroke="${kc[i%3]}" stroke-width="10" fill="none" stroke-linecap="round"/></svg>`,`left:${i*11+R(0,6)}vw;animation-delay:${-R(0,5)}s;animation-duration:${R(4,7)}s`,'kelp')}
+setDepth(0);
+</script>
+</body>
+</html>
